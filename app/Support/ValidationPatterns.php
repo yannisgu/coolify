@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Rules\UniquePortMappingHostBindings;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -855,7 +856,7 @@ class ValidationPatterns
      */
     public static function portMappingRules(): array
     {
-        return ['nullable', 'string', 'regex:'.self::PORT_MAPPINGS_PATTERN];
+        return ['nullable', 'string', 'regex:'.self::PORT_MAPPINGS_PATTERN, new UniquePortMappingHostBindings];
     }
 
     /**
