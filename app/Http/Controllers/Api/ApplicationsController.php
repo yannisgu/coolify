@@ -3495,6 +3495,7 @@ class ApplicationsController extends Controller
                         properties: [
                             'github_app_uuid' => ['type' => 'string', 'description' => 'The Github App UUID.'],
                             'gitea_app_uuid' => ['type' => 'string', 'description' => 'The Gitea App UUID. The source must be connected. Do not send it together with github_app_uuid.'],
+                            'private_key_uuid' => ['type' => 'string', 'description' => 'The UUID of a private key of the team to clone with as a deploy key. Replaces the Git source (GitHub or Gitea App): the application then clones git_repository over SSH, so the repository URL (sent or current) must be an SSH URL. Do not send it together with github_app_uuid or gitea_app_uuid.'],
                             'git_repository' => ['type' => 'string', 'description' => 'The git repository URL.'],
                             'git_branch' => ['type' => 'string', 'description' => 'The git branch.'],
                             'git_https_username' => ['type' => 'string', 'nullable' => true, 'description' => 'Username for HTTPS access to a private repository on a custom Git host. Send null to remove it.'],
@@ -3718,12 +3719,13 @@ class ApplicationsController extends Controller
         $dnsCleanup = app(ManagedDnsRecordCleanup::class);
         $previousDnsHostnames = $dnsCleanup->hostnamesOf($application);
         $server = $application->destination->server;
-        $allowedFields = ['name', 'description', 'is_static', 'is_spa', 'is_auto_deploy_enabled', 'is_force_https_enabled', 'is_preview_deployments_enabled', 'domains', 'noindex_domains', 'git_repository', 'git_branch', 'git_commit_sha', 'git_https_username', 'git_https_password', 'docker_registry_image_name', 'docker_registry_image_tag', 'build_pack', 'static_image', 'install_command', 'build_command', 'start_command', 'ports_exposes', 'ports_mappings', 'custom_network_aliases', 'base_directory', 'publish_directory', 'health_check_enabled', 'health_check_type', 'health_check_command', 'health_check_path', 'health_check_port', 'health_check_host', 'health_check_method', 'health_check_return_code', 'health_check_scheme', 'health_check_response_text', 'health_check_interval', 'health_check_timeout', 'health_check_retries', 'health_check_start_period', 'limits_memory', 'limits_memory_swap', 'limits_memory_swappiness', 'limits_memory_reservation', 'limits_cpus', 'limits_cpuset', 'limits_cpu_shares', 'custom_labels', 'custom_docker_run_options', 'post_deployment_command', 'post_deployment_command_container', 'pre_deployment_command', 'pre_deployment_command_container', 'watch_paths', 'manual_webhook_secret_github', 'manual_webhook_secret_gitlab', 'manual_webhook_secret_bitbucket', 'manual_webhook_secret_gitea', 'dockerfile_location', 'dockerfile_target_build', 'docker_compose_location', 'docker_compose_custom_start_command', 'docker_compose_custom_build_command', 'docker_compose_domains', 'redirect', 'instant_deploy', 'use_build_server', 'use_build_secrets', 'custom_nginx_configuration', 'is_http_basic_auth_enabled', 'http_basic_auth_username', 'http_basic_auth_password', 'http_basic_auth_hash_algorithm', 'http_basic_auth_bcrypt_cost', 'http_basic_auth_argon2id_memory_cost', 'http_basic_auth_argon2id_time_cost', 'connect_to_docker_network', 'force_domain_override', 'is_container_label_escape_enabled', 'is_preserve_repository_enabled', 'preview_url_template', 'max_restart_count', 'github_app_uuid', 'gitea_app_uuid', 'dockerfile', ...self::APPLICATION_SETTING_FIELDS];
+        $allowedFields = ['name', 'description', 'is_static', 'is_spa', 'is_auto_deploy_enabled', 'is_force_https_enabled', 'is_preview_deployments_enabled', 'domains', 'noindex_domains', 'git_repository', 'git_branch', 'git_commit_sha', 'git_https_username', 'git_https_password', 'docker_registry_image_name', 'docker_registry_image_tag', 'build_pack', 'static_image', 'install_command', 'build_command', 'start_command', 'ports_exposes', 'ports_mappings', 'custom_network_aliases', 'base_directory', 'publish_directory', 'health_check_enabled', 'health_check_type', 'health_check_command', 'health_check_path', 'health_check_port', 'health_check_host', 'health_check_method', 'health_check_return_code', 'health_check_scheme', 'health_check_response_text', 'health_check_interval', 'health_check_timeout', 'health_check_retries', 'health_check_start_period', 'limits_memory', 'limits_memory_swap', 'limits_memory_swappiness', 'limits_memory_reservation', 'limits_cpus', 'limits_cpuset', 'limits_cpu_shares', 'custom_labels', 'custom_docker_run_options', 'post_deployment_command', 'post_deployment_command_container', 'pre_deployment_command', 'pre_deployment_command_container', 'watch_paths', 'manual_webhook_secret_github', 'manual_webhook_secret_gitlab', 'manual_webhook_secret_bitbucket', 'manual_webhook_secret_gitea', 'dockerfile_location', 'dockerfile_target_build', 'docker_compose_location', 'docker_compose_custom_start_command', 'docker_compose_custom_build_command', 'docker_compose_domains', 'redirect', 'instant_deploy', 'use_build_server', 'use_build_secrets', 'custom_nginx_configuration', 'is_http_basic_auth_enabled', 'http_basic_auth_username', 'http_basic_auth_password', 'http_basic_auth_hash_algorithm', 'http_basic_auth_bcrypt_cost', 'http_basic_auth_argon2id_memory_cost', 'http_basic_auth_argon2id_time_cost', 'connect_to_docker_network', 'force_domain_override', 'is_container_label_escape_enabled', 'is_preserve_repository_enabled', 'preview_url_template', 'max_restart_count', 'github_app_uuid', 'gitea_app_uuid', 'private_key_uuid', 'dockerfile', ...self::APPLICATION_SETTING_FIELDS];
 
         $validationRules = [
             'name' => ValidationPatterns::nameRules(required: false, nullable: false),
             'github_app_uuid' => 'string',
             'gitea_app_uuid' => 'string',
+            'private_key_uuid' => 'string',
             'dockerfile' => 'string',
             'description' => ValidationPatterns::descriptionRules(),
             'watch_paths' => 'string|nullable',
@@ -3847,6 +3849,44 @@ class ApplicationsController extends Controller
             if (! $application->source?->is($newSource)) {
                 $this->authorize('useTeamCredentials', $application);
             }
+        }
+        // A deploy key replaces the Git source: the application clones over SSH with it.
+        $newPrivateKey = null;
+        if ($request->has('private_key_uuid')) {
+            if ($request->hasAny(['github_app_uuid', 'gitea_app_uuid'])) {
+                return response()->json([
+                    'message' => 'Validation failed.',
+                    'errors' => ['private_key_uuid' => ['Send only one of private_key_uuid, github_app_uuid or gitea_app_uuid.']],
+                ], 422);
+            }
+            if ($application->build_pack === 'dockerimage' || filled($application->dockerfile)) {
+                return response()->json([
+                    'message' => 'Validation failed.',
+                    'errors' => ['private_key_uuid' => ['The private_key_uuid can only be set for applications deployed from a Git repository.']],
+                ], 422);
+            }
+            $newPrivateKey = PrivateKey::whereTeamId($teamId)->where('uuid', $request->input('private_key_uuid'))->first();
+            if (! $newPrivateKey) {
+                return response()->json(['message' => 'Private Key not found.'], 404);
+            }
+            if (! preg_match('/^(ssh:\/\/|[\w.-]+@[\w.-]+:)/', (string) $request->input('git_repository', $application->git_repository))) {
+                return response()->json([
+                    'message' => 'Validation failed.',
+                    'errors' => ['git_repository' => ['A deploy key clones over SSH: git_repository must be an SSH URL (git@host:owner/repo.git or ssh://git@host:port/owner/repo.git).']],
+                ], 422);
+            }
+            if ($application->private_key_id !== $newPrivateKey->id) {
+                $this->authorize('useTeamCredentials', $application);
+            }
+            // As a deploy key application is created: no Git source, so only manual
+            // webhooks (manual_webhook_secret_*) reach it. Saved with the other
+            // changes in the transaction below; a later validation error saves nothing.
+            $application->private_key_id = $newPrivateKey->id;
+            $application->source_id = null;
+            $application->source_type = null;
+            $application->repository_project_id = null;
+            $application->git_https_username = null;
+            $application->git_https_password = null;
         }
         $giteaRepository = null;
         if ($newSource instanceof GiteaApp) {
