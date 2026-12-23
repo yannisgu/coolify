@@ -3495,7 +3495,7 @@ class ApplicationsController extends Controller
                         properties: [
                             'github_app_uuid' => ['type' => 'string', 'description' => 'The Github App UUID.'],
                             'gitea_app_uuid' => ['type' => 'string', 'description' => 'The Gitea App UUID. The source must be connected. Do not send it together with github_app_uuid.'],
-                            'private_key_uuid' => ['type' => 'string', 'description' => 'The UUID of a private key of the team to clone with as a deploy key. Replaces the Git source (GitHub or Gitea App): the application then clones git_repository over SSH, so the repository URL (sent or current) must be an SSH URL. Do not send it together with github_app_uuid or gitea_app_uuid.'],
+                            'private_key_uuid' => ['type' => 'string', 'description' => 'The UUID of a private key of the team to clone with as a deploy key. Replaces the Git source (GitHub or Gitea App): the application then clones git_repository over SSH, so the repository URL (sent or current) must be an SSH URL. Do not send it together with github_app_uuid or gitea_app_uuid. The reverse also works: github_app_uuid or gitea_app_uuid on a deploy key application removes the key (send git_repository as owner/name).'],
                             'git_repository' => ['type' => 'string', 'description' => 'The git repository URL.'],
                             'git_branch' => ['type' => 'string', 'description' => 'The git branch.'],
                             'git_https_username' => ['type' => 'string', 'nullable' => true, 'description' => 'Username for HTTPS access to a private repository on a custom Git host. Send null to remove it.'],
@@ -3834,11 +3834,11 @@ class ApplicationsController extends Controller
             if (! $request->has($sourceUuidField)) {
                 continue;
             }
-            if ($application->build_pack === 'dockerimage' || filled($application->dockerfile) || $application->deploymentType() === 'deploy_key') {
+            if ($application->build_pack === 'dockerimage' || filled($application->dockerfile)) {
                 return response()->json([
                     'message' => 'Validation failed.',
                     'errors' => [
-                        $sourceUuidField => ["The {$sourceUuidField} can only be changed for applications deployed from a Git source or public repository."],
+                        $sourceUuidField => ["The {$sourceUuidField} can only be changed for applications deployed from a Git repository."],
                     ],
                 ], 422);
             }
@@ -3848,6 +3848,17 @@ class ApplicationsController extends Controller
             }
             if (! $application->source?->is($newSource)) {
                 $this->authorize('useTeamCredentials', $application);
+            }
+            // The source replaces a deploy key: a source clones owner/name over HTTPS with its token.
+            if ($application->deploymentType() === 'deploy_key') {
+                if (preg_match('/^(ssh:\/\/|[\w.-]+@[\w.-]+:)/', (string) $request->input('git_repository', $application->git_repository))) {
+                    return response()->json([
+                        'message' => 'Validation failed.',
+                        'errors' => ['git_repository' => ["Send git_repository as owner/name (or the repository's web URL) when {$sourceUuidField} replaces a deploy key."]],
+                    ], 422);
+                }
+                // Saved with the other changes in the transaction below.
+                $application->private_key_id = null;
             }
         }
         // A deploy key replaces the Git source: the application clones over SSH with it.

@@ -92,14 +92,15 @@ test('PATCH rejects a GitHub App that is not installed', function () {
     expect($this->application->refresh()->source_id)->toBe($this->oldGithubApp->id);
 });
 
-test('PATCH rejects github_app_uuid for deploy key applications', function () {
+// Fork patch/change-git-source: a source replaces the deploy key (upstream rejects this).
+test('PATCH moves a deploy key application to github_app_uuid and drops the key', function () {
     $this->application->forceFill(['private_key_id' => 1])->saveQuietly();
 
-    patchApplicationSource(['github_app_uuid' => $this->newGithubApp->uuid])
-        ->assertUnprocessable()
-        ->assertInvalid(['github_app_uuid']);
+    patchApplicationSource(['github_app_uuid' => $this->newGithubApp->uuid])->assertOk();
 
-    expect($this->application->refresh()->source_id)->toBe($this->oldGithubApp->id);
+    $application = $this->application->refresh();
+    expect($application->source_id)->toBe($this->newGithubApp->id)
+        ->and($application->private_key_id)->toBeNull();
 });
 
 test('PATCH rejects github_app_uuid for applications without a git repository', function (array $attributes) {
