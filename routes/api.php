@@ -349,6 +349,11 @@ Route::group([
     Route::delete('/gitlab-apps/{gitlab_app_id}', [GitlabController::class, 'delete_gitlab_app'])->middleware(['api.ability:delete']);
 
     Route::get('/gitea-apps', [GiteaController::class, 'list_gitea_apps'])->middleware(['api.ability:read']);
+    Route::post('/gitea-apps', [GiteaController::class, 'create_gitea_app'])->middleware(['api.ability:write']);
+    Route::get('/gitea-apps/{uuid}', [GiteaController::class, 'gitea_app_by_uuid'])->middleware(['api.ability:read']);
+    Route::patch('/gitea-apps/{uuid}', [GiteaController::class, 'update_gitea_app'])->middleware(['api.ability:write']);
+    Route::delete('/gitea-apps/{uuid}', [GiteaController::class, 'delete_gitea_app'])->middleware(['api.ability:delete']);
+    Route::post('/gitea-apps/{uuid}/connect', [GiteaController::class, 'connect_gitea_app'])->middleware(['api.ability:write']);
 
     Route::get('/databases', [DatabasesController::class, 'databases'])->middleware(['api.ability:read']);
     Route::post('/databases/postgresql', [DatabasesController::class, 'create_database_postgresql'])->middleware(['api.ability:write']);

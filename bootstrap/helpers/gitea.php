@@ -12,6 +12,10 @@ const GITEA_PAGE_SIZE = 50;
 
 function refreshGiteaToken(GiteaApp $source): void
 {
+    if ($source->usesStaticToken()) {
+        return;
+    }
+
     if (! $source->refresh_token) {
         throw new RuntimeException('Gitea / Forgejo source has no refresh token. Please reconnect the Gitea / Forgejo App.');
     }
