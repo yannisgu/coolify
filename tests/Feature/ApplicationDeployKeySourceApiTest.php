@@ -124,3 +124,43 @@ test('PATCH rejects a deploy key for applications without a git repository', fun
     'inline dockerfile' => [['build_pack' => 'dockerfile', 'dockerfile' => "FROM nginx:alpine\n"]],
     'docker image' => [['build_pack' => 'dockerimage']],
 ]);
+
+test('PATCH moves a deploy key application to a Gitea App and drops the key', function () {
+    // A public IP literal: Http::GitSource() pins DNS before Http::fake() answers.
+    $giteaApp = \App\Models\GiteaApp::create([
+        'name' => 'forgejo',
+        'team_id' => $this->team->id,
+        'api_url' => 'https://1.1.1.1/api/v1',
+        'html_url' => 'https://1.1.1.1',
+        'access_token' => 'oauth-token',
+        'refresh_token' => 'refresh-token',
+        'expires_at' => time() + 3600,
+        'is_public' => false,
+    ]);
+    \Illuminate\Support\Facades\Http::fake([
+        'https://1.1.1.1/api/v1/repos/acme/repository' => \Illuminate\Support\Facades\Http::response(['id' => 77, 'full_name' => 'acme/repository', 'owner' => ['login' => 'acme']]),
+        '*' => \Illuminate\Support\Facades\Http::response(['message' => 'Not Found'], 404),
+    ]);
+    $this->application->update([
+        'private_key_id' => $this->deployKey->id,
+        'source_id' => null,
+        'source_type' => null,
+        'repository_project_id' => null,
+        'git_repository' => 'ssh://git@1.1.1.1:2222/acme/repository.git',
+    ]);
+
+    patchApplicationDeployKey(['gitea_app_uuid' => $giteaApp->uuid])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['git_repository']);
+    expect($this->application->refresh()->private_key_id)->toBe($this->deployKey->id);
+
+    patchApplicationDeployKey(['gitea_app_uuid' => $giteaApp->uuid, 'git_repository' => 'acme/repository'])->assertOk();
+
+    $application = $this->application->refresh();
+    expect($application->private_key_id)->toBeNull()
+        ->and($application->source_id)->toBe($giteaApp->id)
+        ->and($application->source_type)->toBe(\App\Models\GiteaApp::class)
+        ->and($application->git_repository)->toBe('acme/repository')
+        ->and($application->repository_project_id)->toBe(77)
+        ->and($application->deploymentType())->toBe('source');
+});
