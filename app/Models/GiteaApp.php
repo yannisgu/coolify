@@ -104,7 +104,15 @@ class GiteaApp extends BaseModel
 
     public function isConnected(): bool
     {
-        return ! empty($this->access_token) && ! empty($this->refresh_token);
+        return ! empty($this->access_token) && (! empty($this->refresh_token) || $this->usesStaticToken());
+    }
+
+    /**
+     * A token stored through the API without refresh token or expiry, such as a personal access token. It is used as is.
+     */
+    public function usesStaticToken(): bool
+    {
+        return ! empty($this->access_token) && empty($this->refresh_token) && empty($this->expires_at);
     }
 
     /**
